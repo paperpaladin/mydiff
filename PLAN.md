@@ -253,10 +253,17 @@ every answer the program gives and never once tested that it gives one.
       invoked by `make test`, and removing the realloc turns it red with both
       cases exiting 1 instead of 86. The now-sighted sanitizer found nothing
       new: 2105 of 2105 still pass under ASan and UBSan.
-- [ ] Buffer `-p` output instead of streaming it
+- [x] Buffer `-p` output instead of streaming it
       why: a patch that fails on hunk three has already written hunks one and
       two to stdout. Exit 2 says the output is garbage but a careless caller
       will have kept it. Costs one copy of the file in memory.
+      done: cheaper than that. Every output line is a line of ORIG or of
+      PATCH, both already in memory, so `apply()` collects `struct line`s,
+      sized once to orig->n + pf->n, and writes them only after the last
+      hunk. The suite now requires a refused patch to leave stdout empty,
+      over the five refusal fixtures plus a new one whose first hunk fits.
+      Watched red first: 5 of the 6 leaked 2 to 6 bytes, including `n.ooo`,
+      whose first hunk is valid on its own.
 - [ ] `-c` context output
       why: the second most common format, and it reuses the whole analysis;
       only the printer changes. Mostly it would be a second independent check

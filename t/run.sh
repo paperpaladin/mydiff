@@ -626,6 +626,27 @@ printf -- '@@ -1,2 +1,9 @@
 ' > "$D/n.count"
 status patch-miscounted  2 "$M" -p "$D/n.count" "$D/c1"
 
+# Hunk one fits and hunk two does not. Exit 2 alone is not the contract: a
+# caller that checks the status late, or a pipeline that does not check it at
+# all, still has whatever reached stdout, so a refused patch must write nothing.
+# Streaming wrote hunk one's lines before reading hunk two; n.ooo above does
+# the same, since its first hunk is valid on its own.
+printf -- '@@ -1 +1 @@
+-a
++y
+@@ -3 +3 @@
+-WRONG
++z
+' > "$D/n.late"
+status patch-late-mismatch 2 "$M" -p "$D/n.late" "$D/c1"
+for _f in n.bad n.past n.ooo n.trunc n.count n.late; do
+	"$M" -p "$D/$_f" "$D/c1" > "$D/n.out" 2> /dev/null
+	if [ -s "$D/n.out" ]; then
+		bad "refused-patch-writes-nothing $_f" \
+		    "$(wc -c < "$D/n.out") bytes on stdout from a refused patch"
+	else ok; fi
+done
+
 # A patch with no hunks at all is not an error, it is a no-op: the result is
 # the original. GNU patch rejects it ("only garbage was found"); we are
 # deliberately laxer, because `mydiff A A` legitimately prints nothing and

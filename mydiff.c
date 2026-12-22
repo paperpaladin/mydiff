@@ -995,13 +995,11 @@ static int print_unified(const struct file *a, const struct file *b,
  * fuzz and offset are a search over candidate positions around old_start,
  * and multi-file support is a loop over "--- / +++" sections.
  *
- * shortcut: output is streamed to stdout as hunks are applied, so a patch
- * that fails on its third hunk leaves the first two hunks' worth of lines
- * already written. The exit status is 2 and the caller must throw the
- * output away. Upgrade path: buffer the result and write it only on
- * success, which costs one copy of the file in memory -- cheap, but it
- * also loses the ability to pipe a patched file larger than RAM, so it is
- * not obviously the better trade.
+ * Nothing is written until every hunk has applied, so a refused patch leaves
+ * stdout empty rather than holding the hunks before the one that failed.
+ * Every output line is a line of ORIG or of PATCH, both already in memory,
+ * so the buffer is one struct line per output line and never a copy of the
+ * bytes. It cannot outgrow orig->n + pf->n, which is what it is sized to.
  */
 static long hunkno(const char *p, const char *end, long *out)
 {
@@ -1079,6 +1077,8 @@ static int apply(const struct file *pf, const struct file *orig)
 {
 	long cur = 0, i = 0;
 	long lastend = 0;
+	struct line *out = xmalloc(sizeof *out * (size_t)(orig->n + pf->n + 1));
+	long nout = 0;
 
 	while (i < pf->n) {
 		long ha, hb, hc, hd, start, oldleft, newleft;
@@ -1099,7 +1099,7 @@ static int apply(const struct file *pf, const struct file *orig)
 			return 2;
 		}
 		while (cur < start)
-			putline(&orig->l[cur++]);
+			out[nout++] = orig->l[cur++];
 
 		oldleft = hb;
 		newleft = hd;
@@ -1127,7 +1127,7 @@ static int apply(const struct file *pf, const struct file *orig)
 			if (tag == '+') {
 				if (newleft-- <= 0)
 					goto botch;
-				putline(&body);
+				out[nout++] = body;
 				continue;
 			}
 			if (oldleft-- <= 0)
@@ -1143,7 +1143,7 @@ static int apply(const struct file *pf, const struct file *orig)
 				return 2;
 			}
 			if (tag == ' ')
-				putline(&orig->l[cur]);
+				out[nout++] = orig->l[cur];
 			cur++;
 		}
 		if (oldleft || newleft) {
@@ -1155,7 +1155,10 @@ botch:
 		lastend = cur;
 	}
 	while (cur < orig->n)
-		putline(&orig->l[cur++]);
+		out[nout++] = orig->l[cur++];
+	for (i = 0; i < nout; i++)
+		putline(&out[i]);
+	free(out);
 	return 0;
 }
 
