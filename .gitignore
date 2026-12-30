@@ -2,7 +2,7 @@
 mydiff
 mydiff-asan
 
-# test scratch (never /tmp: other agents share it)
+# test scratch (kept out of /tmp)
 t/scratch/
 
 # editor / tooling debris
